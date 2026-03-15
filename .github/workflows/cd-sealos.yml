@@ -1,10 +1,16 @@
 name: CD Sealos
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        options:
+          - sg
+          - cn
+        default: sg
 
 permissions:
   contents: read
@@ -14,14 +20,15 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: ${{ inputs.environment }}
     env:
       IMAGE_NAME: ghcr.io/${{ github.repository }}/discovery
       IMAGE_TAG: ${{ github.sha }}
       SEALOS_NAMESPACE: ${{ secrets.SEALOS_NAMESPACE }}
-      DISCOVERY_ENV_FILE: ${{ secrets.DISCOVERY_ENV_FILE }}
+      APP_ENV_FILE: ${{ secrets.APP_ENV_FILE }}
       GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
       GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
-      SEALOS_INGRESS_HOST: ${{ secrets.SEALOS_INGRESS_HOST }}
+      INGRESS_HOST: ${{ secrets.INGRESS_HOST }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -73,7 +80,7 @@ jobs:
 
       - name: Apply runtime secret
         run: |
-          printf '%s\n' "$DISCOVERY_ENV_FILE" > /tmp/discovery.env
+          printf '%s\n' "$APP_ENV_FILE" > /tmp/discovery.env
           kubectl -n "$SEALOS_NAMESPACE" create secret generic discovery-env \
             --from-env-file=/tmp/discovery.env \
             --dry-run=client -o yaml | kubectl apply -f -
@@ -96,10 +103,10 @@ jobs:
           kubectl -n "$SEALOS_NAMESPACE" rollout status deploy/discovery --timeout=180s
 
       - name: Apply ingress if configured
-        if: ${{ env.SEALOS_INGRESS_HOST != '' }}
+        if: ${{ env.INGRESS_HOST != '' }}
         run: |
           sed \
             -e "s#__NAMESPACE__#${SEALOS_NAMESPACE}#g" \
-            -e "s#__HOST__#${SEALOS_INGRESS_HOST}#g" \
+            -e "s#__HOST__#${INGRESS_HOST}#g" \
             deploy/k8s/ingress.yaml > /tmp/discovery-ingress.yaml
           kubectl apply -f /tmp/discovery-ingress.yaml
