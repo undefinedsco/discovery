@@ -26,8 +26,6 @@ jobs:
       IMAGE_TAG: ${{ github.sha }}
       SEALOS_NAMESPACE: ${{ secrets.SEALOS_NAMESPACE }}
       APP_ENV_FILE: ${{ secrets.APP_ENV_FILE }}
-      GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
-      GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
       INGRESS_HOST: ${{ secrets.INGRESS_HOST }}
     steps:
       - name: Checkout
@@ -69,14 +67,6 @@ jobs:
           echo "$KUBE_CONFIG_DATA" | base64 --decode > "$HOME/.kube/config"
         env:
           KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
-
-      - name: Prepare registry secret
-        run: |
-          kubectl -n "$SEALOS_NAMESPACE" create secret docker-registry ghcr-creds \
-            --docker-server=ghcr.io \
-            --docker-username="$GHCR_USERNAME" \
-            --docker-password="$GHCR_TOKEN" \
-            --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Apply runtime secret
         run: |
