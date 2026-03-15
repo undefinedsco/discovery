@@ -17,6 +17,8 @@ spec:
       labels:
         app: discovery
     spec:
+      imagePullSecrets:
+        - name: ghcr-creds
       containers:
         - name: discovery
           image: __IMAGE__

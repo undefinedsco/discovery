@@ -18,9 +18,9 @@ jobs:
       IMAGE_NAME: ghcr.io/${{ github.repository }}/discovery
       IMAGE_TAG: ${{ github.sha }}
       SEALOS_NAMESPACE: ${{ secrets.SEALOS_NAMESPACE }}
-      SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
-      DISCOVERY_ADMIN_API_KEY: ${{ secrets.DISCOVERY_ADMIN_API_KEY }}
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      DISCOVERY_ENV_FILE: ${{ secrets.DISCOVERY_ENV_FILE }}
+      GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+      GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
       SEALOS_INGRESS_HOST: ${{ secrets.SEALOS_INGRESS_HOST }}
     steps:
       - name: Checkout
@@ -63,15 +63,19 @@ jobs:
         env:
           KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
 
-      - name: Verify namespace
-        run: kubectl get namespace "$SEALOS_NAMESPACE"
+      - name: Prepare registry secret
+        run: |
+          kubectl -n "$SEALOS_NAMESPACE" create secret docker-registry ghcr-creds \
+            --docker-server=ghcr.io \
+            --docker-username="$GHCR_USERNAME" \
+            --docker-password="$GHCR_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Apply runtime secret
         run: |
+          printf '%s\n' "$DISCOVERY_ENV_FILE" > /tmp/discovery.env
           kubectl -n "$SEALOS_NAMESPACE" create secret generic discovery-env \
-            --from-literal=DATABASE_URL="$SUPABASE_DATABASE_URL" \
-            --from-literal=ADMIN_API_KEY="$DISCOVERY_ADMIN_API_KEY" \
-            --from-literal=OPENROUTER_API_KEY="$OPENROUTER_API_KEY" \
+            --from-env-file=/tmp/discovery.env \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Render manifests
