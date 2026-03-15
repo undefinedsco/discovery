@@ -8,9 +8,9 @@ on:
         required: true
         type: choice
         options:
-          - sg
+          - co
           - cn
-        default: sg
+        default: co
 
 permissions:
   contents: read
