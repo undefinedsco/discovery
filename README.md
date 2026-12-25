@@ -174,6 +174,32 @@ DISCOVERY_BASE_URL='https://discovery.example.com' ADMIN_API_KEY=your-admin-key 
 
 ## API
 
+### Unified Solid & AI Ecosystem Discovery (v1)
+
+In addition to the existing OpenRouter LLM model registry, this service now exposes a unified Solid & AI Ecosystem Discovery Hub and a self-contained Web UI (no external CDN dependencies, styled to match Xpod / Undefineds) served directly from the same image.
+
+Supported catalog kinds:
+
+- `human` — Human WebID Profile cards (`webId`, `storage`, `oidcIssuer`, `inbox`, `publicTypeIndex`)
+- `superagent` — Public SuperAgent / POA cards (A2A + Solid RDF compatible; rejects `kind: 'worker'` and private memory/worker fields)
+- `schema` — Solid Vocabularies, `@undefineds.co/models` schemas, SHACL/ShEx shapes, ShapeTrees, and optional `lens` display hints
+- `skill` — Portable Agent Skills (`SKILL.md`, compatible harnesses, provenance)
+- `mcp` — MCP Servers & external integrations with minimal SAI `accessNeeds`
+- `capture` — Data Capture / ingestion plugins (target ShapeTree, incremental cursor, schedule, SHA-256 provenance)
+- `extension` — Reviewed Harness / Reader / Applet extensions (requires immutable semver `version`, 64-hex `sha256`, and `requiresOwnerApproval: true`)
+
+Routes:
+
+- `GET /` — Self-contained Discovery Hub Web UI (`发现目录` / `WebID 检查器` / `LLM 模型`)
+- `GET /api/v1/catalog` — Filter by `kind`, `q`, `tag`, `harness`, `shapeTree`, `protocol`, `verifiedOnly`, `limit`, `offset`; supports `Accept: application/json`, `application/ld+json`, and `text/turtle`
+- `GET /api/v1/catalog/stats` — Summary counts by kind, verified count, and built-in count
+- `GET /api/v1/catalog/:id` — Full detail including `accessNeeds`, `lens`, `provenance`, and `installSnippets` (`xpodCli`, `solidTurtle`, `jsonLd`, `curl`); supports JSON / JSON-LD / Turtle negotiation
+- `POST /api/v1/catalog` — Admin-authenticated registration/update (`ADMIN_API_KEY`) with strict provenance validation
+- `DELETE /api/v1/catalog/:id` — Admin-authenticated removal of custom entries (`409` on built-in entries)
+- `POST /api/v1/resolve` — Live Solid WebID / Pod Discovery Inspector with strict SSRF protection (blocks loopback, RFC1918 private, link-local, metadata, and private-DNS/redirect targets; never fetches `privateTypeIndex` containers)
+
+Built-in seed entries are stored in memory alongside custom PostgreSQL rows in `catalog_entries` (migrated automatically on startup).
+
 ### HTTP caching
 
 Public read endpoints expose cache metadata for polling clients:

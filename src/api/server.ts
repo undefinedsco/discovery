@@ -1,7 +1,40 @@
+import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  negotiateFormat,
+  serializeEntryTurtle,
+  serializeListTurtle,
+  toJsonLdEntry,
+  toJsonLdList
+} from '../catalog/rdf.js';
+import {
+  ResolveInputError,
+  resolveSolidProfile,
+  SsrfBlockedError,
+  type ResolveOptions
+} from '../catalog/resolver.js';
+import { CatalogService } from '../catalog/service.js';
+import { CATALOG_KINDS, type CatalogKind, type CatalogQuery } from '../catalog/types.js';
+import { CatalogValidationError } from '../catalog/validation.js';
 import type { ModelOverride, ModelQuery, ProviderOverride, RegistryData } from '../types.js';
 import { RegistryService } from '../core/registry-service.js';
 import { checksumJson } from '../core/utils.js';
+
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
+const DEFAULT_PUBLIC_DIR = resolve(__dirname, '..', 'public');
+
+const STATIC_MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon'
+};
 
 export interface ApiServer {
   server: Server;
@@ -9,9 +42,17 @@ export interface ApiServer {
   close(): Promise<void>;
 }
 
+export interface ApiServerOptions {
+  catalog?: CatalogService;
+  resolveOptions?: ResolveOptions;
+  publicDir?: string;
+}
+
 export interface ApiResult {
   statusCode: number;
   body: unknown;
+  rawBody?: string | Buffer;
+  contentType?: string;
   headers?: Record<string, string>;
 }
 
@@ -19,6 +60,9 @@ export interface ApiRequestOptions {
   headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
   adminApiKey?: string;
+  catalog?: CatalogService;
+  resolveOptions?: ResolveOptions;
+  publicDir?: string;
 }
 
 class HttpError extends Error {
@@ -27,31 +71,35 @@ class HttpError extends Error {
   }
 }
 
-export function createApiServer(registry: RegistryService, adminApiKey?: string): ApiServer {
+export function createApiServer(
+  registry: RegistryService,
+  adminApiKey?: string,
+  serverOptions: ApiServerOptions = {}
+): ApiServer {
   const server = createServer((request, response) => {
-    void handleNodeRequest(registry, adminApiKey, request, response);
+    void handleNodeRequest(registry, adminApiKey, serverOptions, request, response);
   });
 
   return {
     server,
     listen(port = 3000, host = '0.0.0.0') {
-      return new Promise((resolve, reject) => {
+      return new Promise((resolvePromise, reject) => {
         server.once('error', reject);
         server.listen(port, host, () => {
           server.off('error', reject);
           const address = server.address();
-          resolve(typeof address === 'object' && address ? address.port : port);
+          resolvePromise(typeof address === 'object' && address ? address.port : port);
         });
       });
     },
     close() {
-      return new Promise((resolve, reject) => {
+      return new Promise((resolvePromise, reject) => {
         server.close(error => {
           if (error) {
             reject(error);
             return;
           }
-          resolve();
+          resolvePromise();
         });
       });
     }
@@ -74,6 +122,87 @@ export async function handleApiRequest(
     return { statusCode: 200, body: isHead ? undefined : { status: 'ok' } };
   }
 
+  // Unified Solid & AI Ecosystem Discovery API (v1)
+  if (segments[0] === 'api' && segments[1] === 'v1') {
+    if (routeMethod === 'POST' && segments[2] === 'resolve' && segments.length === 3) {
+      assertJsonBody(options.body);
+      const targetUrl = (options.body as Record<string, unknown>).url;
+      if (typeof targetUrl !== 'string' || !targetUrl.trim()) {
+        throw new HttpError(400, 'Expected a non-empty "url" string field');
+      }
+      try {
+        const result = await resolveSolidProfile(targetUrl, options.resolveOptions);
+        return { statusCode: 200, body: result };
+      } catch (error) {
+        if (error instanceof ResolveInputError) {
+          throw new HttpError(400, error.message);
+        }
+        if (error instanceof SsrfBlockedError) {
+          throw new HttpError(403, error.message);
+        }
+        throw new HttpError(502, error instanceof Error ? error.message : 'Failed to resolve profile');
+      }
+    }
+
+    if (segments[2] === 'catalog') {
+      const catalog = options.catalog;
+      if (!catalog) {
+        throw new HttpError(503, 'Discovery catalog service is not configured');
+      }
+
+      if (routeMethod === 'GET' && segments.length === 4 && segments[3] === 'stats') {
+        const stats = await catalog.getStats();
+        return buildCachedResult(stats, stats.generatedAt, options.headers, isHead);
+      }
+
+      if (routeMethod === 'GET' && segments.length === 3) {
+        const query = parseCatalogQuery(url);
+        const list = await catalog.listEntries(query);
+        const format = negotiateFormat(headerValue(options.headers?.accept));
+        return buildNegotiatedCatalogListResult(list, format, options.headers, isHead);
+      }
+
+      if (routeMethod === 'GET' && segments.length === 4) {
+        const detail = await catalog.getEntryDetail(segments[3] ?? '');
+        if (!detail) {
+          return { statusCode: 404, body: { error: 'Catalog entry not found' } };
+        }
+        const format = negotiateFormat(headerValue(options.headers?.accept));
+        return buildNegotiatedCatalogEntryResult(detail, format, options.headers, isHead);
+      }
+
+      if (routeMethod === 'POST' && segments.length === 3) {
+        assertAdminAuthorized(options.headers, options.adminApiKey);
+        assertJsonBody(options.body);
+        try {
+          const saved = await catalog.upsertEntry(options.body);
+          return { statusCode: 201, body: saved };
+        } catch (error) {
+          if (error instanceof CatalogValidationError) {
+            throw new HttpError(400, error.message);
+          }
+          throw error;
+        }
+      }
+
+      if (routeMethod === 'DELETE' && segments.length === 4) {
+        assertAdminAuthorized(options.headers, options.adminApiKey);
+        const outcome = await catalog.deleteEntry(segments[3] ?? '');
+        if (!outcome.deleted) {
+          if (outcome.isBuiltIn) {
+            return {
+              statusCode: 409,
+              body: { error: 'Built-in catalog entries cannot be deleted; override them with POST instead.' }
+            };
+          }
+          return { statusCode: 404, body: { error: 'Catalog entry not found' } };
+        }
+        return { statusCode: 200, body: { status: 'deleted', id: segments[3] } };
+      }
+    }
+  }
+
+  // Existing LLM Model Registry API (preserved intact)
   if (routeMethod === 'GET' && path === '/registry') {
     const current = await registry.getRegistry();
     return buildCachedResult(current, current, options.headers, isHead);
@@ -230,12 +359,63 @@ export async function handleApiRequest(
     return buildCachedResult(current.models.filter(model => matchesQuery(model, query)), current, options.headers, isHead);
   }
 
+  // Static Frontend UI (self-contained build in dist/public/)
+  if (routeMethod === 'GET') {
+    const staticResult = await tryServeStaticAsset(path, options.publicDir ?? DEFAULT_PUBLIC_DIR, isHead);
+    if (staticResult) {
+      return staticResult;
+    }
+  }
+
   return { statusCode: 404, body: { error: 'Not found' } };
+}
+
+async function tryServeStaticAsset(
+  path: string,
+  publicDir: string,
+  isHead: boolean
+): Promise<ApiResult | null> {
+  const isSpaRoute =
+    path === '/' ||
+    path === '/inspector' ||
+    path === '/models-ui' ||
+    path.startsWith('/catalog/');
+
+  const relativePath = isSpaRoute ? 'index.html' : path.replace(/^\/+/u, '');
+  const normalized = normalize(relativePath);
+  if (normalized.startsWith('..') || normalized.includes('/..')) {
+    return null;
+  }
+
+  const filePath = resolve(join(publicDir, normalized));
+  if (!filePath.startsWith(resolve(publicDir))) {
+    return null;
+  }
+
+  try {
+    const content = await readFile(filePath);
+    const ext = extname(filePath).toLowerCase();
+    const contentType = STATIC_MIME_TYPES[ext] ?? 'application/octet-stream';
+    const isHtml = ext === '.html';
+    return {
+      statusCode: 200,
+      body: isHead ? undefined : null,
+      rawBody: isHead ? undefined : content,
+      contentType,
+      headers: {
+        'cache-control': isHtml ? 'no-cache' : 'public, max-age=300',
+        'x-content-type-options': 'nosniff'
+      }
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function handleNodeRequest(
   registry: RegistryService,
   adminApiKey: string | undefined,
+  serverOptions: ApiServerOptions,
   request: IncomingMessage,
   response: ServerResponse
 ): Promise<void> {
@@ -244,17 +424,32 @@ async function handleNodeRequest(
     const result = await handleApiRequest(registry, request.method ?? 'GET', request.url ?? '/', {
       headers: request.headers,
       body,
-      adminApiKey
+      adminApiKey,
+      catalog: serverOptions.catalog,
+      resolveOptions: serverOptions.resolveOptions,
+      publicDir: serverOptions.publicDir
     });
-    sendResponse(response, result.statusCode, result.body, result.headers);
+    sendResponse(response, result);
   } catch (error) {
     if (error instanceof HttpError) {
-      sendResponse(response, error.statusCode, { error: error.message });
+      sendResponse(response, {
+        statusCode: error.statusCode,
+        body: { error: error.message }
+      });
       return;
     }
 
-    sendResponse(response, 500, {
-      error: error instanceof Error ? error.message : 'Unexpected server error'
+    if (error instanceof SyntaxError) {
+      sendResponse(response, {
+        statusCode: 400,
+        body: { error: 'Invalid JSON request body' }
+      });
+      return;
+    }
+
+    sendResponse(response, {
+      statusCode: 500,
+      body: { error: error instanceof Error ? error.message : 'Unexpected server error' }
     });
   }
 }
@@ -264,9 +459,16 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
     return undefined;
   }
 
+  const maxBytes = 256 * 1024;
   const chunks: Buffer[] = [];
+  let total = 0;
   for await (const chunk of request) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.byteLength;
+    if (total > maxBytes) {
+      throw new HttpError(413, 'Request body too large');
+    }
+    chunks.push(buf);
   }
 
   if (chunks.length === 0) {
@@ -281,14 +483,49 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(raw);
 }
 
-function buildCachedResult(
-  body: unknown,
-  registry: RegistryData,
+function buildNegotiatedCatalogListResult(
+  list: import('../catalog/types.js').CatalogListResponse,
+  format: 'json' | 'jsonld' | 'turtle',
   requestHeaders?: ApiRequestOptions['headers'],
   omitBody = false
 ): ApiResult {
-  const etag = buildEtag(body, registry.generatedAt);
-  const lastModified = new Date(registry.generatedAt).toUTCString();
+  if (format === 'turtle') {
+    const turtle = serializeListTurtle(list);
+    return buildCachedRawResult(turtle, 'text/turtle; charset=utf-8', list.generatedAt, requestHeaders, omitBody);
+  }
+  if (format === 'jsonld') {
+    const jsonld = toJsonLdList(list);
+    return buildCachedRawResult(JSON.stringify(jsonld, null, 2), 'application/ld+json; charset=utf-8', list.generatedAt, requestHeaders, omitBody);
+  }
+  return buildCachedResult(list, list.generatedAt, requestHeaders, omitBody);
+}
+
+function buildNegotiatedCatalogEntryResult(
+  detail: import('../catalog/types.js').CatalogEntryDetail,
+  format: 'json' | 'jsonld' | 'turtle',
+  requestHeaders?: ApiRequestOptions['headers'],
+  omitBody = false
+): ApiResult {
+  if (format === 'turtle') {
+    const turtle = serializeEntryTurtle(detail);
+    return buildCachedRawResult(turtle, 'text/turtle; charset=utf-8', detail.updatedAt, requestHeaders, omitBody);
+  }
+  if (format === 'jsonld') {
+    const jsonld = toJsonLdEntry(detail);
+    return buildCachedRawResult(JSON.stringify(jsonld, null, 2), 'application/ld+json; charset=utf-8', detail.updatedAt, requestHeaders, omitBody);
+  }
+  return buildCachedResult(detail, detail.updatedAt, requestHeaders, omitBody);
+}
+
+function buildCachedRawResult(
+  payload: string,
+  contentType: string,
+  generatedAt: string,
+  requestHeaders?: ApiRequestOptions['headers'],
+  omitBody = false
+): ApiResult {
+  const etag = buildEtag({ contentType, payload }, generatedAt);
+  const lastModified = new Date(generatedAt).toUTCString();
   const headers = {
     'cache-control': 'public, max-age=60, stale-while-revalidate=300',
     etag,
@@ -296,7 +533,38 @@ function buildCachedResult(
     vary: 'Accept, Accept-Encoding'
   };
 
-  if (isNotModified(requestHeaders, etag, registry.generatedAt)) {
+  if (isNotModified(requestHeaders, etag, generatedAt)) {
+    return { statusCode: 304, body: undefined, headers };
+  }
+
+  return {
+    statusCode: 200,
+    body: omitBody ? undefined : null,
+    rawBody: omitBody ? undefined : payload,
+    contentType,
+    headers
+  };
+}
+
+function buildCachedResult(
+  body: unknown,
+  registryOrTimestamp: RegistryData | string,
+  requestHeaders?: ApiRequestOptions['headers'],
+  omitBody = false
+): ApiResult {
+  const generatedAt = typeof registryOrTimestamp === 'string'
+    ? registryOrTimestamp
+    : registryOrTimestamp.generatedAt;
+  const etag = buildEtag(body, generatedAt);
+  const lastModified = new Date(generatedAt).toUTCString();
+  const headers = {
+    'cache-control': 'public, max-age=60, stale-while-revalidate=300',
+    etag,
+    'last-modified': lastModified,
+    vary: 'Accept, Accept-Encoding'
+  };
+
+  if (isNotModified(requestHeaders, etag, generatedAt)) {
     return {
       statusCode: 304,
       body: undefined,
@@ -364,6 +632,42 @@ function assertJsonBody(body: unknown): void {
   }
 }
 
+function parseCatalogQuery(url: URL): CatalogQuery {
+  const query: CatalogQuery = {};
+  const kind = url.searchParams.get('kind');
+  const q = url.searchParams.get('q');
+  const tag = url.searchParams.get('tag');
+  const harness = url.searchParams.get('harness');
+  const shapeTree = url.searchParams.get('shapeTree');
+  const protocol = url.searchParams.get('protocol');
+  const verifiedOnly = url.searchParams.get('verifiedOnly');
+  const limitRaw = url.searchParams.get('limit');
+  const offsetRaw = url.searchParams.get('offset');
+
+  if (kind && CATALOG_KINDS.includes(kind as CatalogKind)) {
+    query.kind = kind as CatalogKind;
+  } else if (kind) {
+    throw new HttpError(400, `Invalid kind filter "${kind}". Expected one of: ${CATALOG_KINDS.join(', ')}`);
+  }
+  if (q) query.q = q;
+  if (tag) query.tag = tag;
+  if (harness) query.harness = harness;
+  if (shapeTree) query.shapeTree = shapeTree;
+  if (protocol) query.protocol = protocol;
+  if (verifiedOnly === 'true' || verifiedOnly === '1') query.verifiedOnly = true;
+
+  if (limitRaw !== null) {
+    const parsed = Number.parseInt(limitRaw, 10);
+    if (Number.isFinite(parsed) && parsed > 0) query.limit = parsed;
+  }
+  if (offsetRaw !== null) {
+    const parsed = Number.parseInt(offsetRaw, 10);
+    if (Number.isFinite(parsed) && parsed >= 0) query.offset = parsed;
+  }
+
+  return query;
+}
+
 function parseModelQuery(url: URL): ModelQuery {
   const query: ModelQuery = {};
 
@@ -429,21 +733,28 @@ function matchesQuery(model: import('../types.js').ModelRecord, query: ModelQuer
   return true;
 }
 
-function sendResponse(
-  response: ServerResponse,
-  statusCode: number,
-  body: unknown,
-  headers: Record<string, string> = {}
-): void {
-  if (statusCode === 304 || body === undefined) {
+function sendResponse(response: ServerResponse, result: ApiResult): void {
+  const { statusCode, body, rawBody, contentType, headers = {} } = result;
+  if (statusCode === 304 || (body === undefined && rawBody === undefined)) {
     response.writeHead(statusCode, headers);
     response.end();
     return;
   }
 
+  if (rawBody !== undefined) {
+    const buf = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody, 'utf8');
+    response.writeHead(statusCode, {
+      'content-type': contentType ?? 'application/octet-stream',
+      'content-length': buf.byteLength.toString(),
+      ...headers
+    });
+    response.end(buf);
+    return;
+  }
+
   const payload = JSON.stringify(body, null, 2);
   response.writeHead(statusCode, {
-    'content-type': 'application/json; charset=utf-8',
+    'content-type': contentType ?? 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(payload).toString(),
     ...headers
   });

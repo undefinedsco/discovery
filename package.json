@@ -7,11 +7,12 @@
     "node": ">=22 <23"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.web.json && node scripts/copy-assets.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "start": "node dist/index.js",
     "dev": "yarn build && yarn start",
     "sync": "yarn build && node dist/cli/sync.js",
-    "test": "tsc -p tsconfig.json && NODE_NO_WARNINGS=1 node --test test/*.test.mjs",
+    "test": "yarn build && NODE_NO_WARNINGS=1 node --test test/*.test.mjs",
     "admin": "yarn build && node dist/cli/admin.js",
     "dev:mem": "yarn build && node dist/dev/mem.js"
   },
