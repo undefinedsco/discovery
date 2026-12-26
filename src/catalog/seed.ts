@@ -301,17 +301,17 @@ export function buildSeedCatalog(): CatalogEntry[] {
       iri: `${DISCOVERY_BASE_IRI}/catalog/skill-xpod-cli`,
       kind: 'skill',
       name: 'xpod-cli Operations Skill',
-      summary: 'Portable SKILL.md teaching AI coding harnesses how to inspect Pods, manage local Xpod runtimes, and validate configs.',
-      description: 'Works across Pi, Antigravity, Claude Code, Codex, and Cursor using zero-vendor-lock Markdown instructions.',
-      tags: ['skill', 'xpod', 'cli', 'solid', 'pod'],
+      summary: 'Portable SKILL.md teaching AI coding harnesses how to inspect Pods, manage local Xpod runtimes, operate mesh and headless runner workflows, configure device concurrency, and manage host harness sessions (scan/sync/list/continue).',
+      description: 'Works across Pi, Antigravity, Claude Code, Codex, and Cursor using zero-vendor-lock Markdown instructions covering Pod/server operations, mesh networking, headless runner execution, device concurrency limits, and host harness session scan/sync/list/continue.',
+      tags: ['skill', 'xpod', 'cli', 'solid', 'pod', 'mesh', 'runner', 'device', 'sessions'],
       verified: true,
       builtIn: true,
       trustTier: 'official',
       harnesses: ['pi', 'agy', 'claude', 'codex', 'cursor'],
       provenance: {
         publisherWebId: UNDEFINEDS_PUBLISHER,
-        version: '0.2.0',
-        sha256: manifestSha256('skill-xpod-cli@0.2.0'),
+        version: '0.3.20',
+        sha256: manifestSha256('skill-xpod-cli@0.3.20'),
         digestSource: 'manifest-sha256',
         sourceUrl: 'https://github.com/undefinedsco/xpod/tree/staging/plugins/xpod-cli',
         publishedAt: SEED_TIMESTAMP
@@ -322,7 +322,7 @@ export function buildSeedCatalog(): CatalogEntry[] {
       spec: {
         skillMdUrl: 'https://github.com/undefinedsco/xpod/tree/staging/plugins/xpod-cli',
         compatibleHarnesses: ['pi', 'agy', 'claude', 'codex', 'cursor'],
-        version: '0.2.0',
+        version: '0.3.20',
         category: 'infrastructure',
         entryCommand: 'xpod status'
       },
