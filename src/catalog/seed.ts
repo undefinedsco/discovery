@@ -313,11 +313,14 @@ export function buildSeedCatalog(): CatalogEntry[] {
         version: '0.2.0',
         sha256: manifestSha256('skill-xpod-cli@0.2.0'),
         digestSource: 'manifest-sha256',
-        sourceUrl: 'https://github.com/undefinedsco',
+        sourceUrl: 'https://github.com/undefinedsco/xpod/tree/staging/plugins/xpod-cli',
         publishedAt: SEED_TIMESTAMP
       },
+      links: {
+        repository: 'https://github.com/undefinedsco/xpod/tree/staging/plugins/xpod-cli'
+      },
       spec: {
-        skillMdUrl: 'https://undefineds.cn/skills/xpod-cli/SKILL.md',
+        skillMdUrl: 'https://github.com/undefinedsco/xpod/tree/staging/plugins/xpod-cli',
         compatibleHarnesses: ['pi', 'agy', 'claude', 'codex', 'cursor'],
         version: '0.2.0',
         category: 'infrastructure',
@@ -343,272 +346,17 @@ export function buildSeedCatalog(): CatalogEntry[] {
         version: '0.1.5',
         sha256: manifestSha256('skill-symphony@0.1.5'),
         digestSource: 'manifest-sha256',
+        sourceUrl: 'https://github.com/undefinedsco/linx',
         publishedAt: SEED_TIMESTAMP
       },
+      links: {
+        repository: 'https://github.com/undefinedsco/linx'
+      },
       spec: {
-        skillMdUrl: 'https://undefineds.cn/skills/symphony/SKILL.md',
+        skillMdUrl: 'https://github.com/undefinedsco/linx',
         compatibleHarnesses: ['pi', 'agy', 'claude', 'codex', 'cursor'],
         version: '0.1.5',
         category: 'orchestration'
-      },
-      createdAt: SEED_TIMESTAMP,
-      updatedAt: SEED_TIMESTAMP
-    },
-    {
-      id: 'skill-solid-pod-inspect',
-      iri: `${DISCOVERY_BASE_IRI}/catalog/skill-solid-pod-inspect`,
-      kind: 'skill',
-      name: 'Solid WebID & TypeIndex Inspector Skill',
-      summary: 'Lightweight skill for resolving public WebID profiles, OIDC issuers, storage descriptions, and ShapeTree registrations.',
-      description: 'Guides agents to use read-only Solid discovery protocols and SSRF-safe resolution before requesting write access.',
-      tags: ['skill', 'solid', 'webid', 'discovery'],
-      verified: true,
-      builtIn: true,
-      trustTier: 'official',
-      harnesses: ['pi', 'agy', 'claude', 'codex', 'cursor'],
-      protocols: ['webid-profile', 'solid-oidc'],
-      provenance: {
-        publisherWebId: UNDEFINEDS_PUBLISHER,
-        version: '0.1.0',
-        sha256: manifestSha256('skill-solid-pod-inspect@0.1.0'),
-        digestSource: 'manifest-sha256',
-        publishedAt: SEED_TIMESTAMP
-      },
-      spec: {
-        skillMdUrl: 'https://undefineds.cn/skills/solid-pod-inspect/SKILL.md',
-        compatibleHarnesses: ['pi', 'agy', 'claude', 'codex', 'cursor'],
-        version: '0.1.0',
-        category: 'discovery'
-      },
-      createdAt: SEED_TIMESTAMP,
-      updatedAt: SEED_TIMESTAMP
-    },
-    {
-      id: 'mcp-xpod-pod-gateway',
-      iri: `${DISCOVERY_BASE_IRI}/catalog/mcp-xpod-pod-gateway`,
-      kind: 'mcp',
-      name: 'Xpod Pod MCP Server',
-      summary: 'Streamable HTTP MCP server exposing scoped Solid Pod reads, SPARQL queries, and inbox posts under SAI AccessNeeds.',
-      description: 'Requires explicit owner consent per ShapeTree. Never bypasses Solid ACL/ACP or reads private containers without a grant.',
-      tags: ['mcp', 'solid', 'pod', 'sai', 'streamable-http'],
-      verified: true,
-      builtIn: true,
-      trustTier: 'official',
-      protocols: ['mcp', 'streamable-http', 'solid-oidc'],
-      harnesses: ['claude', 'cursor', 'codex', 'agy', 'pi'],
-      accessNeeds: [
-        {
-          shapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-          accessModes: ['Read'],
-          purpose: 'Search captured articles, notes, and bookmarks from the owner Pod.',
-          required: false
-        },
-        {
-          shapeTreeUri: 'https://undefineds.cn/shapetrees/symphony-task',
-          accessModes: ['Read', 'Write'],
-          purpose: 'Create and update user-approved tasks inside the Pod.',
-          required: false
-        }
-      ],
-      provenance: {
-        publisherWebId: UNDEFINEDS_PUBLISHER,
-        version: '0.2.0',
-        publishedAt: SEED_TIMESTAMP
-      },
-      spec: {
-        transport: 'streamable-http',
-        endpoint: 'https://pod.undefineds.cn/mcp',
-        tools: ['pod_read_resource', 'pod_query_collection', 'pod_append_inbox', 'pod_list_shapetrees'],
-        envKeys: ['XPOD_POD_URL', 'SOLID_OIDC_CLIENT_ID']
-      },
-      createdAt: SEED_TIMESTAMP,
-      updatedAt: SEED_TIMESTAMP
-    },
-    {
-      id: 'mcp-undefineds-discovery',
-      iri: `${DISCOVERY_BASE_IRI}/catalog/mcp-undefineds-discovery`,
-      kind: 'mcp',
-      name: 'Undefineds Discovery MCP',
-      summary: 'Read-only MCP integration wrapping discovery.undefineds.cn catalog search, LLM model metadata, and WebID resolution.',
-      description: 'Zero Pod write permissions required — exposes only public registry lookups and SSRF-guarded WebID inspection.',
-      tags: ['mcp', 'discovery', 'webid', 'models'],
-      verified: true,
-      builtIn: true,
-      trustTier: 'official',
-      protocols: ['mcp', 'streamable-http'],
-      harnesses: ['claude', 'cursor', 'codex', 'agy', 'pi'],
-      accessNeeds: [],
-      provenance: {
-        publisherWebId: UNDEFINEDS_PUBLISHER,
-        version: '0.1.0',
-        publishedAt: SEED_TIMESTAMP
-      },
-      links: {
-        homepage: DISCOVERY_BASE_IRI,
-        repository: 'https://github.com/undefinedsco/discovery'
-      },
-      spec: {
-        transport: 'streamable-http',
-        endpoint: `${DISCOVERY_BASE_IRI}/api/v1/catalog`,
-        tools: ['discovery_search_catalog', 'discovery_get_entry', 'discovery_resolve_webid', 'discovery_list_models']
-      },
-      createdAt: SEED_TIMESTAMP,
-      updatedAt: SEED_TIMESTAMP
-    },
-    {
-      id: 'capture-rss-atom',
-      iri: `${DISCOVERY_BASE_IRI}/catalog/capture-rss-atom`,
-      kind: 'capture',
-      name: 'RSS / Atom Feed Capture',
-      summary: 'Incremental feed reader plugin ingesting RSS/Atom entries into the Pod CaptureEvent ShapeTree.',
-      description: 'Tracks ETag/Last-Modified and entry GUID cursors so repeated runs stay idempotent and low-bandwidth.',
-      tags: ['capture', 'rss', 'atom', 'incremental', 'reader'],
-      verified: true,
-      builtIn: true,
-      trustTier: 'official',
-      shapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-      protocols: ['http', 'https', 'rss', 'atom'],
-      accessNeeds: [
-        {
-          shapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-          accessModes: ['Read', 'Create', 'Update'],
-          purpose: 'Store new feed items and update cursor state without touching unrelated Pod containers.',
-          required: true
-        }
-      ],
-      provenance: {
-        publisherWebId: UNDEFINEDS_PUBLISHER,
-        version: '0.2.0',
-        sha256: manifestSha256('capture-rss-atom@0.2.0'),
-        digestSource: 'manifest-sha256',
-        publishedAt: SEED_TIMESTAMP
-      },
-      spec: {
-        sourceKind: 'rss-atom',
-        targetShapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-        targetModelClass: 'CaptureEvent',
-        incrementalCursor: true,
-        defaultSchedule: '0 */2 * * *',
-        readerOutputs: ['markdown', 'structured'],
-        supportedSourceSchemes: ['https', 'http']
-      },
-      createdAt: SEED_TIMESTAMP,
-      updatedAt: SEED_TIMESTAMP
-    },
-    {
-      id: 'capture-markdown-vault',
-      iri: `${DISCOVERY_BASE_IRI}/catalog/capture-markdown-vault`,
-      kind: 'capture',
-      name: 'Markdown / Notes Vault Capture',
-      summary: 'Local-first directory watcher ingesting Markdown notes and frontmatter metadata into your Pod with SHA-256 deduplication.',
-      description: 'Preserves wikilinks, tags, and modification timestamps while syncing incrementally via content-hash cursors.',
-      tags: ['capture', 'markdown', 'notes', 'local-first'],
-      verified: true,
-      builtIn: true,
-      trustTier: 'official',
-      shapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-      accessNeeds: [
-        {
-          shapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-          accessModes: ['Read', 'Create', 'Update'],
-          purpose: 'Persist normalized Markdown notes and frontmatter indexes.',
-          required: true
-        }
-      ],
-      provenance: {
-        publisherWebId: UNDEFINEDS_PUBLISHER,
-        version: '0.1.3',
-        sha256: manifestSha256('capture-markdown-vault@0.1.3'),
-        digestSource: 'manifest-sha256',
-        publishedAt: SEED_TIMESTAMP
-      },
-      spec: {
-        sourceKind: 'markdown-vault',
-        targetShapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-        targetModelClass: 'CaptureEvent',
-        incrementalCursor: true,
-        defaultSchedule: '*/30 * * * *',
-        readerOutputs: ['markdown', 'text', 'structured'],
-        supportedSourceSchemes: ['file']
-      },
-      createdAt: SEED_TIMESTAMP,
-      updatedAt: SEED_TIMESTAMP
-    },
-    {
-      id: 'capture-web-bookmarks',
-      iri: `${DISCOVERY_BASE_IRI}/catalog/capture-web-bookmarks`,
-      kind: 'capture',
-      name: 'Web Bookmark & Reading Capture',
-      summary: 'Clean article extraction & bookmark sync plugin writing structured reading history into the Pod.',
-      description: 'Supports browser export files and HTTPS URLs with incremental timestamp cursors and strict provenance tagging.',
-      tags: ['capture', 'bookmarks', 'reading', 'web'],
-      verified: true,
-      builtIn: true,
-      trustTier: 'official',
-      shapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-      accessNeeds: [
-        {
-          shapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-          accessModes: ['Read', 'Create'],
-          purpose: 'Append bookmarked URLs and extracted Markdown summaries.',
-          required: true
-        }
-      ],
-      provenance: {
-        publisherWebId: UNDEFINEDS_PUBLISHER,
-        version: '0.1.1',
-        sha256: manifestSha256('capture-web-bookmarks@0.1.1'),
-        digestSource: 'manifest-sha256',
-        publishedAt: SEED_TIMESTAMP
-      },
-      spec: {
-        sourceKind: 'web-bookmarks',
-        targetShapeTreeUri: 'https://undefineds.cn/shapetrees/capture-event',
-        targetModelClass: 'CaptureEvent',
-        incrementalCursor: true,
-        defaultSchedule: '0 */6 * * *',
-        readerOutputs: ['markdown', 'text'],
-        supportedSourceSchemes: ['https', 'http', 'file']
-      },
-      createdAt: SEED_TIMESTAMP,
-      updatedAt: SEED_TIMESTAMP
-    },
-    {
-      id: 'ext-paddleocr-reader',
-      iri: `${DISCOVERY_BASE_IRI}/catalog/ext-paddleocr-reader`,
-      kind: 'extension',
-      name: 'PaddleOCR Reader Extension',
-      summary: 'Reviewed @undefineds.co/extensions descriptor for OCR document parsing over remote/local HTTP endpoints.',
-      description: 'Aligned with undefinedsco/extensions Reader & RuntimeCapability protocol. Requires explicit owner review and SHA-256 verification before enabling; never executed blindly.',
-      tags: ['extension', 'ocr', 'reader', 'paddleocr', 'reviewed'],
-      verified: true,
-      builtIn: true,
-      trustTier: 'official',
-      harnesses: ['pi', 'agy'],
-      protocols: ['remote-http', 'local-http'],
-      provenance: {
-        publisherWebId: UNDEFINEDS_PUBLISHER,
-        version: '0.1.0',
-        sha256: manifestSha256('ext-paddleocr-reader@0.1.0'),
-        digestSource: 'manifest-sha256',
-        sourceUrl: 'https://github.com/undefinedsco/extensions',
-        publishedAt: SEED_TIMESTAMP,
-        requiresOwnerApproval: true
-      },
-      links: {
-        repository: 'https://github.com/undefinedsco/extensions'
-      },
-      spec: {
-        extensionId: 'paddleocr',
-        displayName: 'PaddleOCR Reader',
-        version: '0.1.0',
-        sha256: manifestSha256('ext-paddleocr-reader@0.1.0'),
-        requiresOwnerApproval: true,
-        contributes: {
-          readers: ['paddleocr'],
-          sourceAccessors: ['local-file'],
-          runtimeCapabilities: ['paddleocr-local-process']
-        }
       },
       createdAt: SEED_TIMESTAMP,
       updatedAt: SEED_TIMESTAMP
@@ -638,8 +386,12 @@ export function buildSeedCatalog(): CatalogEntry[] {
         version: '0.1.0',
         sha256: manifestSha256('ext-xpod-tasks-applet@0.1.0'),
         digestSource: 'manifest-sha256',
+        sourceUrl: 'https://github.com/undefinedsco/xpod/tree/staging/packages/tasks',
         publishedAt: SEED_TIMESTAMP,
         requiresOwnerApproval: true
+      },
+      links: {
+        repository: 'https://github.com/undefinedsco/xpod/tree/staging/packages/tasks'
       },
       spec: {
         extensionId: 'https://undefineds.cn/extensions/xpod-tasks',

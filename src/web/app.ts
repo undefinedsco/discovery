@@ -546,7 +546,7 @@ function renderDrawer(): void {
   `);
 
   const snippetLabels: Array<[AppState['activeSnippet'], string]> = [
-    ['xpodCli', 'xpod CLI'],
+    ['xpodCli', '接入参考'],
     ['solidTurtle', 'Turtle'],
     ['jsonLd', 'JSON-LD'],
     ['curl', 'cURL']
@@ -554,7 +554,7 @@ function renderDrawer(): void {
   const snippetCode = entry.installSnippets[state.activeSnippet];
   sections.push(`
     <div class="drawer-section">
-      <h3>接入与安装片段</h3>
+      <h3>接入与参考片段</h3>
       <div class="snippet-tabs">
         <div class="snippet-tab-group">
           ${snippetLabels.map(([key, label]) => `
