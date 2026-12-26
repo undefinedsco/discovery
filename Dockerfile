@@ -2,7 +2,8 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json yarn.lock ./
 RUN corepack enable && yarn install --frozen-lockfile
-COPY tsconfig.json ./
+COPY tsconfig.json tsconfig.web.json ./
+COPY scripts ./scripts
 COPY src ./src
 RUN yarn build
 

@@ -1,5 +1,6 @@
 import { newDb } from 'pg-mem';
 import { createApiServer } from '../api/server.js';
+import { CatalogService } from '../catalog/service.js';
 import { PgStore } from '../core/pg-store.js';
 import { RegistryService } from '../core/registry-service.js';
 
@@ -14,9 +15,11 @@ const { Pool } = db.adapters.createPg();
 const pool = new Pool();
 const store = new PgStore(pool);
 const registry = new RegistryService({ store });
-const api = createApiServer(registry, adminApiKey);
+const catalog = new CatalogService(store);
+const api = createApiServer(registry, adminApiKey, { catalog });
 
 await registry.initialize();
+await catalog.initialize();
 
 console.log('Storage backend: pg-mem');
 console.log(`OpenRouter auth: ${openRouterAuthMode}`);

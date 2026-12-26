@@ -1,4 +1,5 @@
 import type { QueryResult } from 'pg';
+import type { CatalogEntry, CatalogStore } from '../catalog/types.js';
 import type {
   ModelOverride,
   ModelOverrideMap,
@@ -14,7 +15,7 @@ interface Queryable {
   query(text: string, params?: unknown[]): Promise<QueryResult>;
 }
 
-export class PgStore implements RegistryStore {
+export class PgStore implements RegistryStore, CatalogStore {
   constructor(private readonly db: Queryable) {}
 
   async migrate(): Promise<void> {
@@ -168,5 +169,47 @@ export class PgStore implements RegistryStore {
 
   async deleteModelOverride(providerId: string, modelId: string): Promise<void> {
     await this.db.query('delete from model_overrides where provider_id = $1 and model_id = $2', [providerId, modelId]);
+  }
+
+  async migrateCatalog(): Promise<void> {
+    await this.db.query(`
+      create table if not exists catalog_entries (
+        id text primary key,
+        kind text not null,
+        data jsonb not null,
+        updated_at timestamptz not null default now()
+      );
+    `);
+  }
+
+  async listCatalogEntries(): Promise<CatalogEntry[]> {
+    const result = await this.db.query('select data from catalog_entries order by id asc');
+    return result.rows.map(row => row.data as CatalogEntry);
+  }
+
+  async getCatalogEntry(id: string): Promise<CatalogEntry | null> {
+    const result = await this.db.query('select data from catalog_entries where id = $1', [id]);
+    return (result.rows[0]?.data as CatalogEntry | undefined) ?? null;
+  }
+
+  async upsertCatalogEntry(entry: CatalogEntry): Promise<void> {
+    await this.db.query(
+      `insert into catalog_entries (id, kind, data, updated_at)
+       values ($1, $2, $3::jsonb, $4::timestamptz)
+       on conflict (id) do update set
+         kind = excluded.kind,
+         data = excluded.data,
+         updated_at = excluded.updated_at`,
+      [entry.id, entry.kind, JSON.stringify(entry), entry.updatedAt]
+    );
+  }
+
+  async deleteCatalogEntry(id: string): Promise<boolean> {
+    const existing = await this.getCatalogEntry(id);
+    if (!existing) {
+      return false;
+    }
+    await this.db.query('delete from catalog_entries where id = $1', [id]);
+    return true;
   }
 }
