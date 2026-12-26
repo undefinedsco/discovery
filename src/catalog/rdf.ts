@@ -37,33 +37,42 @@ export const DISCOVERY_JSONLD_CONTEXT = {
 export function buildInstallSnippets(entry: CatalogEntry, baseUrl = DISCOVERY_BASE_IRI): InstallSnippets {
   const entryUrl = `${baseUrl.replace(/\/$/u, '')}/api/v1/catalog/${encodeURIComponent(entry.id)}`;
   const spec = entry.spec as unknown as Record<string, unknown>;
+  const repoOrSource = entry.links?.repository ?? entry.provenance.sourceUrl ?? entry.links?.docs ?? entry.links?.homepage;
+  const jsonLdFetch = `curl -sS -H "Accept: application/ld+json" "${entryUrl}"`;
+  const turtleFetch = `curl -sS -H "Accept: text/turtle" "${entryUrl}"`;
 
-  let xpodCli = `xpod discovery show ${entry.id}`;
-  if (entry.kind === 'skill') {
-    xpodCli = `xpod skill install ${entry.id} --from ${entryUrl}`;
-  } else if (entry.kind === 'extension') {
+  const referenceLines: string[] = [];
+  if (repoOrSource) {
+    referenceLines.push(`# Source: ${repoOrSource}`);
+  }
+  if (entry.kind === 'extension') {
     const sha = typeof spec.sha256 === 'string' ? spec.sha256 : entry.provenance.sha256 ?? '';
-    xpodCli = `xpod extension review ${entry.id} --version ${entry.provenance.version}${sha ? ` --sha256 ${sha}` : ''}`;
-  } else if (entry.kind === 'capture') {
-    xpodCli = `xpod capture add ${entry.id} --registry ${baseUrl}`;
-  } else if (entry.kind === 'mcp') {
-    xpodCli = `xpod mcp inspect ${entry.id} --registry ${baseUrl}`;
+    referenceLines.push(`# Version: ${entry.provenance.version}${sha ? ` (sha256: ${sha})` : ''}`);
+    referenceLines.push('# Requires owner approval before enabling');
+    referenceLines.push(jsonLdFetch);
+  } else if (entry.kind === 'skill') {
+    referenceLines.push(jsonLdFetch);
   } else if (entry.kind === 'schema') {
     const shapeUri = entry.shapeTreeUri ?? (typeof spec.vocabularyUri === 'string' ? spec.vocabularyUri : entry.iri);
-    xpodCli = `xpod schema inspect "${shapeUri}"`;
+    referenceLines.push(`# Shape/Vocabulary: ${shapeUri}`);
+    referenceLines.push(turtleFetch);
   } else if (entry.kind === 'superagent') {
     const agentId = typeof spec.agentId === 'string' ? spec.agentId : entry.iri;
-    xpodCli = `xpod agent inspect "${agentId}"`;
+    referenceLines.push(`# Agent Card: ${agentId}`);
+    referenceLines.push(jsonLdFetch);
   } else if (entry.kind === 'human') {
     const webId = typeof spec.webId === 'string' ? spec.webId : entry.provenance.publisherWebId;
-    xpodCli = `xpod webid resolve "${webId}"`;
+    referenceLines.push(`# WebID: ${webId}`);
+    referenceLines.push(turtleFetch);
+  } else {
+    referenceLines.push(turtleFetch);
   }
 
   return {
-    xpodCli,
+    xpodCli: referenceLines.join('\n'),
     solidTurtle: serializeEntryTurtle(entry),
     jsonLd: JSON.stringify(toJsonLdEntry(entry), null, 2),
-    curl: `curl -sS -H "Accept: application/ld+json" "${entryUrl}"`
+    curl: jsonLdFetch
   };
 }
 

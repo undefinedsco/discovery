@@ -23,15 +23,47 @@ test('Catalog API serves curated seed entries with filters, stats, and paginatio
     const statsRes = await handleApiRequest(ctx.registry, 'GET', '/api/v1/catalog/stats', {
       catalog: ctx.catalog
     });
+    const expectedIds = [
+      'undefineds-official-webid',
+      'linx-superagent-card',
+      'xpod-concierge-agent',
+      'schema-symphony-task',
+      'schema-capture-event',
+      'schema-ai-model-provider',
+      'schema-solid-sai-shapetrees',
+      'skill-xpod-cli',
+      'skill-symphony',
+      'ext-xpod-tasks-applet'
+    ];
+    const removedPlaceholderIds = [
+      'skill-solid-pod-inspect',
+      'mcp-xpod-pod-gateway',
+      'mcp-undefineds-discovery',
+      'capture-rss-atom',
+      'capture-markdown-vault',
+      'capture-web-bookmarks',
+      'ext-paddleocr-reader'
+    ];
+
     assert.equal(statsRes.statusCode, 200);
-    assert.ok(statsRes.body.total >= 15);
-    assert.ok(statsRes.body.countsByKind.human >= 1);
-    assert.ok(statsRes.body.countsByKind.superagent >= 2);
-    assert.ok(statsRes.body.countsByKind.schema >= 3);
-    assert.ok(statsRes.body.countsByKind.skill >= 3);
-    assert.ok(statsRes.body.countsByKind.mcp >= 2);
-    assert.ok(statsRes.body.countsByKind.capture >= 3);
-    assert.ok(statsRes.body.countsByKind.extension >= 2);
+    assert.equal(statsRes.body.total, 10);
+    assert.equal(statsRes.body.countsByKind.human, 1);
+    assert.equal(statsRes.body.countsByKind.superagent, 2);
+    assert.equal(statsRes.body.countsByKind.schema, 4);
+    assert.equal(statsRes.body.countsByKind.skill, 2);
+    assert.equal(statsRes.body.countsByKind.mcp, 0);
+    assert.equal(statsRes.body.countsByKind.capture, 0);
+    assert.equal(statsRes.body.countsByKind.extension, 1);
+
+    const allRes = await handleApiRequest(ctx.registry, 'GET', '/api/v1/catalog', {
+      catalog: ctx.catalog
+    });
+    assert.equal(allRes.statusCode, 200);
+    const actualIds = allRes.body.items.map(item => item.id).sort();
+    assert.deepEqual(actualIds, [...expectedIds].sort());
+    for (const removedId of removedPlaceholderIds) {
+      assert.ok(!actualIds.includes(removedId), `Placeholder entry should be removed: ${removedId}`);
+    }
 
     const listRes = await handleApiRequest(ctx.registry, 'GET', '/api/v1/catalog?kind=superagent&protocol=matrix', {
       catalog: ctx.catalog
@@ -66,14 +98,56 @@ test('Catalog API serves curated seed entries with filters, stats, and paginatio
     assert.equal(pageRes.body.items.length, 2);
     assert.equal(pageRes.body.offset, 1);
 
-    const detailRes = await handleApiRequest(ctx.registry, 'GET', '/api/v1/catalog/ext-paddleocr-reader', {
+    const detailRes = await handleApiRequest(ctx.registry, 'GET', '/api/v1/catalog/ext-xpod-tasks-applet', {
       catalog: ctx.catalog
     });
     assert.equal(detailRes.statusCode, 200);
     assert.equal(detailRes.body.provenance.requiresOwnerApproval, true);
-    assert.ok(detailRes.body.installSnippets.xpodCli.includes('xpod extension review'));
+    assert.equal(
+      detailRes.body.links.repository,
+      'https://github.com/undefinedsco/xpod/tree/staging/packages/tasks'
+    );
+    assert.ok(detailRes.body.installSnippets.xpodCli.includes('https://github.com/undefinedsco/xpod/tree/staging/packages/tasks'));
+    assert.ok(detailRes.body.installSnippets.xpodCli.includes('curl -sS -H "Accept: application/ld+json"'));
+    assert.ok(!detailRes.body.installSnippets.xpodCli.includes('xpod extension review'));
     assert.ok(detailRes.body.installSnippets.solidTurtle.includes('disc:ReviewedExtension'));
     assert.ok(detailRes.body.installSnippets.jsonLd.includes('"@context"'));
+
+    const skillDetailRes = await handleApiRequest(ctx.registry, 'GET', '/api/v1/catalog/skill-xpod-cli', {
+      catalog: ctx.catalog
+    });
+    assert.equal(skillDetailRes.statusCode, 200);
+    assert.equal(
+      skillDetailRes.body.links.repository,
+      'https://github.com/undefinedsco/xpod/tree/staging/plugins/xpod-cli'
+    );
+    assert.ok(!skillDetailRes.body.installSnippets.xpodCli.includes('xpod skill install'));
+    assert.ok(skillDetailRes.body.installSnippets.xpodCli.includes('https://github.com/undefinedsco/xpod/tree/staging/plugins/xpod-cli'));
+    assert.ok(skillDetailRes.body.installSnippets.xpodCli.includes('curl -sS -H "Accept: application/ld+json"'));
+
+    const symphonySkillRes = await handleApiRequest(ctx.registry, 'GET', '/api/v1/catalog/skill-symphony', {
+      catalog: ctx.catalog
+    });
+    assert.equal(symphonySkillRes.statusCode, 200);
+    assert.equal(symphonySkillRes.body.links.repository, 'https://github.com/undefinedsco/linx');
+    assert.ok(!symphonySkillRes.body.installSnippets.xpodCli.includes('xpod skill install'));
+    assert.ok(symphonySkillRes.body.installSnippets.xpodCli.includes('https://github.com/undefinedsco/linx'));
+
+    for (const id of expectedIds) {
+      const res = await handleApiRequest(ctx.registry, 'GET', `/api/v1/catalog/${id}`, {
+        catalog: ctx.catalog
+      });
+      assert.equal(res.statusCode, 200);
+      assert.ok(!res.body.installSnippets.xpodCli.includes('xpod skill install'));
+      assert.ok(!res.body.installSnippets.xpodCli.includes('xpod extension review'));
+      assert.ok(!res.body.installSnippets.xpodCli.includes('xpod capture add'));
+      assert.ok(!res.body.installSnippets.xpodCli.includes('xpod mcp inspect'));
+      assert.ok(!res.body.installSnippets.xpodCli.includes('xpod schema inspect'));
+      assert.ok(!res.body.installSnippets.xpodCli.includes('xpod agent inspect'));
+      assert.ok(!res.body.installSnippets.xpodCli.includes('xpod webid resolve'));
+      assert.ok(!res.body.installSnippets.xpodCli.includes('xpod discovery show'));
+      assert.ok(res.body.installSnippets.xpodCli.includes('curl -sS -H "Accept: '));
+    }
   } finally {
     await ctx.close();
   }
